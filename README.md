@@ -1,5 +1,10 @@
 # Curtain motor controller board (CM)
 
-Matter window covering firmware for the Homespec CM board, plus the basic firmware source and build notes. Storefront: https://homespec.sg/products/curtain-motor-controller-board-cm
+Matter window covering firmware for the Homespec CM board.
 
-Licence: GNU GPL v3.0 (see LICENSE). Code and documents in this repository are licensed under GPL-3.0.
+Storefront: https://homespec.sg/products/curtain-motor-controller-board-cm
+
+## Licences
+
+- Firmware and source code: GNU GPL v3.0, see [LICENSE](LICENSE).
+- STL files and board hardware: CERN-OHL-S v2.0, see [LICENSE-HARDWARE](LICENSE-HARDWARE).
