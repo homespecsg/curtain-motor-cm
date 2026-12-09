@@ -82,7 +82,7 @@ static esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16
     if (type != attribute::POST_UPDATE || endpoint_id != s_ep_id || cluster_id != WindowCovering::Id) return ESP_OK;
     if (attribute_id == WindowCovering::Attributes::Mode::Id) {         // bit 0: swap open and close
         bool rev = val->val.u8 & 1;
-        if (rev != cfg()->reversed) { cfg()->reversed = rev; settings_store("reversed"); out("matter: direction %s\n", rev ? "swapped" : "normal"); matter_publish(); }
+        if (rev != cfg()->reversed) { cfg()->reversed = rev; settings_store("reversed"); out("matter: direction %s\n", rev ? "swapped" : "normal"); }   // the main loop reports the mirrored position
         return ESP_OK;
     }
     // The delegate was not reliably called on an earlier board, so motion is also driven from the target attribute.
@@ -123,15 +123,27 @@ extern "C" void matter_start(void)
 extern "C" bool matter_commissioned(void) { return chip::Server::GetInstance().GetFabricTable().FabricCount() > 0; }
 extern "C" void matter_factory_reset(void) { esp_matter::factory_reset(); }
 
+// The setting "reversed" can also be changed over USB, and esp-matter keeps its own stored copy of Mode: keep bit 0 equal to the setting.
+static void sync_mode(void)
+{
+    esp_matter_attr_val_t v = esp_matter_invalid(NULL);
+    if (attribute::get_val(s_ep_id, WindowCovering::Id, WindowCovering::Attributes::Mode::Id, &v) != ESP_OK) return;
+    if ((bool)(v.val.u8 & 1) == cfg()->reversed) return;
+    v.val.u8 = (uint8_t)((v.val.u8 & ~1) | (cfg()->reversed ? 1 : 0));
+    attribute::update(s_ep_id, WindowCovering::Id, WindowCovering::Attributes::Mode::Id, &v);
+}
+
 extern "C" void matter_publish(void)
 {
-    if (!s_ep_id || !cfg()->calibrated) return;
+    if (!s_ep_id) return;
+    sync_mode();
+    if (!cfg()->calibrated) return;
     motor_status_t st; motor_status(&st);
     int32_t tgt_counts = st.moving ? st.target : st.pos;
     esp_matter_attr_val_t cur = esp_matter_nullable_uint16(nullable<uint16_t>(pct_to_matter(pct_of(st.pos))));
     esp_matter_attr_val_t tgt = esp_matter_nullable_uint16(nullable<uint16_t>(pct_to_matter(pct_of(tgt_counts))));
-    // OperationalStatus: bits 0-1 global, 2-3 lift. 1 = opening, 2 = closing.
-    uint8_t dir = !st.moving ? 0 : (st.target > st.pos ? 1 : 2);
+    // OperationalStatus: bits 0-1 global, 2-3 lift. 1 = opening, 2 = closing (as the user sees it, so swapped when reversed).
+    uint8_t dir = !st.moving ? 0 : ((st.target > st.pos) != cfg()->reversed ? 1 : 2);
     esp_matter_attr_val_t op = esp_matter_bitmap8((uint8_t)(dir | (dir << 2)));
     s_pub_tgt = pct_to_matter(pct_of(tgt_counts));
     attribute::update(s_ep_id, WindowCovering::Id, WindowCovering::Attributes::CurrentPositionLiftPercent100ths::Id, &cur);

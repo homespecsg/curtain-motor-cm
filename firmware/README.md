@@ -36,7 +36,8 @@ If "jog" stops with "position counts backwards", set `invert_hall` to 1. If nega
 
 ## Swap direction over Matter
 Bit 0 of the window covering `Mode` attribute (MotorDirectionReversed) swaps what open and close mean. The same switch is the
-setting `reversed`. Not every controller app offers a way to write this attribute.
+setting `reversed` (`set reversed 1` over USB), and the two are kept equal. It applies to Matter, the cap button, the wall-switch
+pads and `go`; `jog`, `closed` and `open` always work in motor counts. Not every controller app offers a way to write this attribute.
 
 ## Safety behaviour
 - The motor runs only when the supply is at least `min_volts` (18 V), so it needs a USB-C PD charger offering 20 V.

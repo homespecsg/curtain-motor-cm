@@ -20,6 +20,9 @@
 
 static void say(const char *e, const char *ok) { out("%s\n", e ? e : ok); }
 
+/* percent open as the user sees it: mirrored when open and close are swapped (setting "reversed") */
+static const char *go_user(float pct) { return motor_goto_pct(cfg()->reversed ? 100.0f - pct : pct); }
+
 static void usb_line(char *line)
 {
     char k[24], v[40];
@@ -32,15 +35,14 @@ static void usb_line(char *line)
     } else if (sscanf(line, "set %23s %39s", k, v) == 2) {
         if (!settings_set(k, v)) { out("no setting called %s\n", k); return; }
         for (int i = 0; i < NFIELDS; i++) if (!strcmp(FIELDS[i].name, k)) { settings_text(&FIELDS[i], v, sizeof v); out("%s = %s\n", k, v); }
-        if (!strcmp(k, "reversed")) matter_publish();
     } else if (!strncmp(line, "jog ", 4)) say(motor_jog(atoi(line + 4)), "moving");
-    else if (!strncmp(line, "go ", 3)) say(motor_goto_pct(atof(line + 3)), "moving");
+    else if (!strncmp(line, "go ", 3)) say(go_user(atof(line + 3)), "moving");
     else if (!strcmp(line, "stop")) motor_stop("USB");
     else if (!strcmp(line, "closed") || !strcmp(line, "open") || !strcmp(line, "clear")) say(motor_cal(line), "done");
     else if (!strcmp(line, "reset")) { out("removing the Matter pairing and the Wi-Fi network\n"); matter_factory_reset(); }
     else if (line[0]) out("commands:\n  status\n  show                  all settings\n  set <name> <value>\n  jog <counts>          move by hall counts (negative = towards closed)\n"
                           "  closed                this position is 0 %%\n  open                  this position is 100 %%\n  clear                 forget both ends\n"
-                          "  go <percent>          0 = closed, 100 = open\n  stop\n  reset                 remove the Matter pairing and the Wi-Fi network\n");
+                          "  go <percent>          0 = closed, 100 = open (follows the setting \"reversed\"; jog, closed and open do not)\n  stop\n  reset                 remove the Matter pairing and the Wi-Fi network\n");
 }
 
 static void usb_task(void *a)
@@ -86,10 +88,10 @@ void app_main(void)
         bool fault = !strncmp(m.last, "STALL", 5) || !strncmp(m.last, "STOPPED", 7);
         gpio_set_level(PIN_LED, led_pattern(t, m.moving, fault, !matter_commissioned()));
         /* tell Matter: at every start and stop, and at the report interval while moving */
-        static bool was_moving; static int since; static int32_t pub_pos = INT32_MIN;
+        static bool was_moving, was_rev; static int since; static int32_t pub_pos = INT32_MIN;
         since += 100;
-        if (m.moving != was_moving || (m.moving && since >= cfg()->report_ms) || (!m.moving && m.pos != pub_pos && since >= 2000)) {
-            was_moving = m.moving; since = 0; pub_pos = m.pos; matter_publish();
+        if (m.moving != was_moving || cfg()->reversed != was_rev || (m.moving && since >= cfg()->report_ms) || (!m.moving && m.pos != pub_pos && since >= 2000)) {
+            was_moving = m.moving; was_rev = cfg()->reversed; since = 0; pub_pos = m.pos; matter_publish();
         }
 
         /* cap button: short press = stop if moving, else open / close in turn; held for btn_reset_ms = remove pairing and Wi-Fi */
@@ -101,7 +103,7 @@ void app_main(void)
             if (btn_was && btn_ms < 1500) {
                 const char *e = NULL;
                 if (m.moving) motor_stop("button");
-                else { toggle = !toggle; e = motor_goto_pct(toggle ? 100 : 0); }
+                else { toggle = !toggle; e = go_user(toggle ? 100 : 0); }
                 out("button: %s\n", m.moving ? "stop" : e ? e : toggle ? "open" : "close");
             }
             btn_ms = 0;
@@ -109,8 +111,8 @@ void app_main(void)
         btn_was = btn;
         if (cfg()->wall_enable) {
             bool wo = gpio_get_level(PIN_SW_OPEN) == 0, wc = gpio_get_level(PIN_SW_CLOSE) == 0;
-            if (wo && !wo_was) { if (m.moving) motor_stop("wall switch"); else motor_goto_pct(100); }
-            if (wc && !wc_was) { if (m.moving) motor_stop("wall switch"); else motor_goto_pct(0); }
+            if (wo && !wo_was) { if (m.moving) motor_stop("wall switch"); else go_user(100); }
+            if (wc && !wc_was) { if (m.moving) motor_stop("wall switch"); else go_user(0); }
             wo_was = wo; wc_was = wc;
         }
     }
