@@ -1,0 +1,9 @@
+# Name,   Type, SubType, Offset,  Size
+esp_secure_cert, 0x3F, , 0xd000,  0x2000,
+phy_init, data, phy,     0xf000,  0x1000,
+# nvs: Matter pairing and the Wi-Fi network
+nvs,      data, nvs,     0x10000, 0x10000,
+# cfg: this firmware's settings, end marks and position. Separate, so removing the Matter pairing leaves them alone.
+cfg,      data, nvs,     0x20000, 0x8000,
+fctry,    data, nvs,     0x28000, 0x6000,
+factory,  app,  factory, 0x30000, 0x300000,
